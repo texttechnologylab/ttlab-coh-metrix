@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ttlab-coh-metrix"
+version = "0.7.0"
+description = "Coh-Metrix indices of text cohesion and readability for German and English"
+readme = "README.md"
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+authors = [{ name = "Text Technology Lab, Goethe University Frankfurt" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Operating System :: OS Independent",
+    "Intended Audience :: Science/Research",
+    "Topic :: Text Processing :: Linguistic",
+]
+# exact versions: the values are verified with these (duui-coh-metrix 0.7.0)
+dependencies = [
+    "depedit==4.0.0.0",
+    "germanetpy==0.2.5",
+    "lexical-diversity==0.1.1",
+    "lexicalrichness==0.5.1",
+    "nltk==3.10.4",
+    "openpyxl==3.1.5",
+    "numpy==2.5.4",
+    "pydantic==2.14.1",
+    "pydantic-settings==2.16.2",
+    "scikit-learn==1.9.1",
+    "scipy==1.18.1",
+    "textstat-ttlab==0.7.12.post1",
+]
+
+[project.scripts]
+ttlab-coh-metrix = "ttlab_coh_metrix.cli:main"
+
+[project.urls]
+Repository = "https://github.com/texttechnologylab/ttlab-coh-metrix"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ttlab_coh_metrix"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src/ttlab_coh_metrix", "/README.md", "/LICENSE", "/pyproject.toml"]
+exclude = ["__pycache__", "*.pyc"]
