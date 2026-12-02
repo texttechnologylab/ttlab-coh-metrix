@@ -11,12 +11,8 @@ measures. Every index carries its Coh-Metrix 3.0 label and an internal label
 that names the resources used where they differ from or replace those of
 Coh-Metrix 3.0 (see [Index labels](#index-labels)).
 
-The library computes the indices of the DUUI component
-[duui-coh-metrix](https://github.com/texttechnologylab/duui-uima/tree/main/duui-coh-metrix),
-which runs it inside a [DUUI](https://github.com/texttechnologylab/DockerUnifiedUIMAInterface)
-pipeline (preprocessing, UIMA types, Docker image). Use the component to
-process UIMA documents; use this library to compute the indices from your own
-annotations in Python.
+More about the Coh-Metrix implementation by the TTLab:
+[cohmetrix.core.texttechnologylab.org](https://cohmetrix.core.texttechnologylab.org/).
 
 ## Install
 
@@ -140,11 +136,11 @@ The syntactic rules read Universal Dependencies version 2, with lemma, POS
 `Number[psor]`, `VerbForm`, `Mood`) and token vectors for the `LSA*` indices
 and `SMCAUSlsa`.
 
-The values are verified with the default pipeline of the DUUI component (the
-DUUI form of the reference preprocessing of Coh-Metrix 0.4.0-py):
+The values are verified with this preprocessing (the reference preprocessing of
+Coh-Metrix 0.4.0-py):
 
-1. paragraphs: `duui-chonky` (German) or `duui-wtpsplit` (English);
-2. sentences: `duui-wtpsplit` within each paragraph;
+1. paragraphs: chonky (German) or wtpsplit (English);
+2. sentences: wtpsplit within each paragraph;
 3. tokens: SoMaJo within each sentence (`de_CMC` / `en_PTB`);
 4. Stanza (`de|en/default_accurate`): POS, lemma, morphology, UD dependencies;
    German contractions split into two words ("zum" -> "zu" + "dem");
@@ -743,35 +739,38 @@ with other vectors their components are `None`.
 
 ## Cite
 
-If you use this library, please cite:
+If you use this library, please cite Coh-Metrix:
 
-Alexander Leonhardt, Giuseppe Abrami, Daniel Baumartz and Alexander Mehler.
-(2023). "Unlocking the Heterogeneous Landscape of Big Data NLP with DUUI."
-Findings of the Association for Computational Linguistics: EMNLP 2023,
-385-399. [[LINK](https://aclanthology.org/2023.findings-emnlp.29)]
-[[PDF](https://aclanthology.org/2023.findings-emnlp.29.pdf)]
+Arthur C. Graesser, Danielle S. McNamara, Max M. Louwerse and Zhiqiang Cai.
+(2004). "Coh-Metrix: Analysis of text on cohesion and language." Behavior
+Research Methods, Instruments, & Computers 36(2), 193-202.
+[[DOI](https://doi.org/10.3758/BF03195564)]
+
+Danielle S. McNamara, Arthur C. Graesser, Philip M. McCarthy and Zhiqiang Cai.
+(2014). *Automated Evaluation of Text and Discourse with Coh-Metrix.* Cambridge
+University Press. [[DOI](https://doi.org/10.1017/CBO9780511894664)]
 
 ### BibTeX
 
 ```
-@inproceedings{Leonhardt:et:al:2023,
-  title     = {Unlocking the Heterogeneous Landscape of Big Data {NLP} with {DUUI}},
-  author    = {Leonhardt, Alexander and Abrami, Giuseppe and Baumartz, Daniel and Mehler, Alexander},
-  editor    = {Bouamor, Houda and Pino, Juan and Bali, Kalika},
-  booktitle = {Findings of the Association for Computational Linguistics: EMNLP 2023},
-  year      = {2023},
-  address   = {Singapore},
-  publisher = {Association for Computational Linguistics},
-  url       = {https://aclanthology.org/2023.findings-emnlp.29},
-  pages     = {385--399},
-  pdf       = {https://aclanthology.org/2023.findings-emnlp.29.pdf}
+@article{Graesser:et:al:2004,
+  title   = {Coh-Metrix: Analysis of text on cohesion and language},
+  author  = {Graesser, Arthur C. and McNamara, Danielle S. and Louwerse, Max M. and Cai, Zhiqiang},
+  journal = {Behavior Research Methods, Instruments, {\&} Computers},
+  year    = {2004},
+  volume  = {36},
+  number  = {2},
+  pages   = {193--202},
+  doi     = {10.3758/BF03195564}
 }
 
-@misc{duui-coh-metrix,
-  author         = {Baumartz, Daniel},
-  title          = {Coh-Metrix Text Cohesion Analysis as {DUUI} component},
-  year           = {2026},
-  howpublished   = {https://github.com/texttechnologylab/duui-uima/tree/main/duui-coh-metrix}
+@book{McNamara:et:al:2014,
+  title     = {Automated Evaluation of Text and Discourse with Coh-Metrix},
+  author    = {McNamara, Danielle S. and Graesser, Arthur C. and McCarthy, Philip M. and Cai, Zhiqiang},
+  publisher = {Cambridge University Press},
+  address   = {Cambridge},
+  year      = {2014},
+  doi       = {10.1017/CBO9780511894664}
 }
 ```
 

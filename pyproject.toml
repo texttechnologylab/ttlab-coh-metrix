@@ -37,6 +37,7 @@ dependencies = [
 ttlab-coh-metrix = "ttlab_coh_metrix.cli:main"
 
 [project.urls]
+Homepage = "https://cohmetrix.core.texttechnologylab.org/"
 Repository = "https://github.com/texttechnologylab/ttlab-coh-metrix"
 
 [tool.hatch.build.targets.wheel]
