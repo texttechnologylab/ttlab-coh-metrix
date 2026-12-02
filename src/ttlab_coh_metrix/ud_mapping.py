@@ -1,4 +1,4 @@
-"""Best effort for input without Universal Dependencies (README, "Best effort without UD"): the core reads UD version 2 relations;
+"""Best effort for input without Universal Dependencies (duui-coh-metrix README, "Best effort without UD"): the core reads UD version 2 relations;
 spaCy's German models write TIGER labels, its English models ClearNLP labels. Such input is mapped here to UD, as far as that is
 possible without a UD parser, and the indices that read the relations get a label group naming the mapping (records.py).
 

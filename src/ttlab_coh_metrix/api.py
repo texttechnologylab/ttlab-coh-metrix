@@ -1,8 +1,11 @@
 """The public entry point: CohMetrix(settings).analyze(document)."""
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Union
+from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Mapping, Optional, Union
 
 from . import config
 from .config import ResourceHints, Settings
+
+if TYPE_CHECKING:   # for the annotations only: importing records loads the resources
+    from . import records
 
 
 def _names(value: Union[None, str, Iterable[str]]) -> Optional[str]:

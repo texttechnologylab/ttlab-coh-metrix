@@ -1,4 +1,4 @@
-"""The records of the Coh-Metrix indices (from duui-coh-metrix 0.7.0, duui.py): the computation is `core.compute(request, wanted)`,
+"""The records of the Coh-Metrix indices (from duui-coh-metrix 0.8.0): the computation is `core.compute(request, wanted)`,
 {key: (value, error)} for the wanted index keys. This module owns everything around it:
 - the index catalog with the two-layer labels (`label_v3` public, `label_ttlab` internal with uppercase resource groups), the
   descriptions, and which indices are emitted;
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 SUPPORTED_LANGS = list(core.SUPPORTED_LANGS)
 
-# Index catalog (README, "Index labels"; background: docs/label-scheme.md): (index, type_name, label_v3, label_ttlab template,
+# Index catalog (duui-coh-metrix README, "Index labels"; background: duui-coh-metrix docs/label-scheme.md): (index, type_name, label_v3, label_ttlab template,
 # comparability EN, comparability DE, label_v2), in output order. The templates are filled per request with the language's
 # resource groups (_GROUPS) and the token vectors ({vectors}: SPACYlg, ...). Comparability says how the value relates to
 # Coh-Metrix 3.0: original, counterpart (another resource for the same construct, e.g. GermaNet for WordNet, DiMLex for
@@ -95,12 +95,10 @@ INDEX_CATALOG: List[Tuple[int, str, str, str, str, str, Optional[str]]] = [
     (60, "Situation Model", "SMCAUSvp", "SMCAUSvp_{verbs}_{connectives}", "counterpart", "counterpart", "CAUSVP"),
     (61, "Situation Model", "SMINTEp", "SMINTEp_{verbs}", "original", "counterpart", "INTEi"),
     (62, "Situation Model", "SMCAUSr", "SMCAUSr_{verbs}_{connectives}", "counterpart", "counterpart", "CAUSC"),
-    # Remark (coh-metrix_resurrection, 2026-11-05): this label names an LLM-generated list (_LLMlist) for SMINTEr's particles. The
-    # original implementer's answers (docs/label-scheme.md, "Resolved questions") call only the DRNEG lists and the causal particle
-    # lists (SMCAUSvp, SMCAUSr) LLM-generated. Are the intentional particle lists LLM-generated too (English "in order (not) to",
-    # "so as (not) to"; German "auf dass", plus "um ... zu" counted by the tag of "um", KOUI, since the code review of 2026-10-31)?
-    # If not, the label should drop _LLMlist (SMINTEr_{verbs}).
-    (63, "Situation Model", "SMINTEr", "SMINTEr_{verbs}_LLMlist", "original", "counterpart", "INTEC"),
+    # SMINTEr's intentional particles are purpose clauses read on the dependency parse since 0.8.0 (coh-metrix_resurrection
+    # 0.6.2-py; cohmetrix_core._purpose_markers), no longer a word list, so the label names only the verb inventory (until 0.7.0
+    # SMINTEr_{verbs}_LLMlist; duui-coh-metrix README, "Index definitions and deviations").
+    (63, "Situation Model", "SMINTEr", "SMINTEr_{verbs}", "original", "counterpart", "INTEC"),
     (64, "Situation Model", "SMCAUSlsa", "SMCAUSlsa_EMB_{vectors}", "emb", "emb", "CAUSLSA"),
     (65, "Situation Model", "SMCAUSwn", "SMCAUSwn_{wn}", "original", "counterpart", "CAUSWN"),
     (66, "Situation Model", "SMTEMP", "SMTEMP_{temporal}", "llmlist", "llmlist", "TEMPta"),
@@ -164,7 +162,7 @@ assert len({label_v3.lower() for _, _, label_v3, *_ in INDEX_CATALOG}
 
 # The resource groups of each language. Every resource is named, Coh-Metrix's own included (WN, MRC). What depends on the
 # container (GermaNet mounted or not) is filled in by _groups: the German verb inventories are GermaNet or, without it, the
-# seed lists (README rule 7), and SMTEMP uses GermaNet for the German progressive only if it is there.
+# seed lists (duui-coh-metrix README rule 7), and SMTEMP uses GermaNet for the German progressive only if it is there.
 _GROUPS = {
     "de": {"wn": "GN", "connectives": "DIMLEX", "aoa": "BIRCHENOUGH", "mrc": "MRCtr", "concreteness": "KOEPER",
            "imagery": "KOEPER", "easability": "REFIT_REFv1", "clear": "CLEARtr"},
@@ -308,7 +306,7 @@ DESCRIPTIONS: Dict[str, Any] = {
 }
 DESCRIPTIONS.update({key: description for key, description in _EASABILITY_INDICES})
 
-# never emitted, because always None (README rule 9): German has no gerund, the Wiener Sachtextformel is a German formula
+# never emitted, because always None (duui-coh-metrix README rule 9): German has no gerund, the Wiener Sachtextformel is a German formula
 NOT_EMITTED = {"de": {"DRGERUND"}, "en": {"RDWSTF1", "RDWSTF2", "RDWSTF3", "RDWSTF4"}}
 
 # The names under which the Text Easability models know their inputs: the core key plus the resource of the language (as
@@ -345,7 +343,7 @@ def _model_inputs(lang: str) -> Set[str]:
     return {label.split("_", 1)[0] for m in model["inputs"] for label in m["labels_internal"]}
 
 
-# The Text Easability models fitted on CLEAR (English) and its German translation (README, "Text Easability models";
+# The Text Easability models fitted on CLEAR (English) and its German translation (duui-coh-metrix README, "Text Easability models";
 # easability/pca.py): their inputs are named by this component's internal labels (the label_ttlab of the main records, e.g.
 # LSAGN_EMB_SPACYlg), so a request whose labels differ (other vectors, no GermaNet, a missing resource) leaves them None.
 CLEAR_MODELS = {lang: core._load_easability_model(str(core.RESOURCES / "easability" / name), lang)
@@ -381,10 +379,10 @@ def _easability(results: Dict[str, Tuple[Optional[float], Optional[str]]], lang:
     scores, error = core._easability_scores(values, model)
     return {key: (scores.get(key), error) for key in EASABILITY_KEYS}
 
-# The token vectors (README, "Vectors"): their name is a label group, e.g. SPACYlg.
+# The token vectors (duui-coh-metrix README, "Vectors"): their name is a label group, e.g. SPACYlg.
 # ------------------------------------------------------------------ records: the indices and their variants
 # Variants (decision 2026-11-02): further records of an index computed with another resource or method, each with its own
-# label_ttlab (README rules 4, 7) and core key "<key>@<variant>": (index, core key, label_ttlab template, comparability EN,
+# label_ttlab (duui-coh-metrix README rules 4, 7) and core key "<key>@<variant>": (index, core key, label_ttlab template, comparability EN,
 # comparability DE, languages). They follow their index in the output; users choose with include_indices / exclude_indices.
 _ALL = ("de", "en")
 VARIANTS: List[Tuple[int, str, str, str, str, Tuple[str, ...]]] = [
@@ -414,7 +412,7 @@ VARIANTS: List[Tuple[int, str, str, str, str, Tuple[str, ...]]] = [
 ]
 # Fallbacks (decided 2026-11-04): the variants with 0.2.0's resources that stand in for a resource of the main record are
 # computed only if that resource is not available (not mounted), and then replace the main record, under their own internal
-# label (README rule 7, as _SEEDlist for GermaNet): _LLMlist for DiMLex / DiMLex-Eng (CNC*, SMCAUSvp, SMCAUSr), _WIKI for
+# label (duui-coh-metrix README rule 7, as _SEEDlist for GermaNet): _LLMlist for DiMLex / DiMLex-Eng (CNC*, SMCAUSvp, SMCAUSr), _WIKI for
 # SUBTLEX (WRDFRQ*, RDL2), _MRC / _MRCtr for the native norms (WRDAOAc, WRDCNCc, German WRDIMGc). The other variants
 # (_TEXTSTAT, _REFIT_CLEAR) are another method or model, not a substitute for a missing file; they stay additional records.
 # With the parameter all_records=true (decided 2026-11-05, e.g. for a website showing every value) the fallbacks are also
@@ -431,10 +429,16 @@ FALLBACK_KEYS = frozenset(key for _, key, *_ in VARIANTS if key.endswith(("@LLMl
 MODEL_INPUTS_CHANGED = {"de": (), "en": ()}
 REFIT_PENDING = ("not computed: the Text Easability model {model} was fitted on inputs computed differently ({inputs}); it is not "
                  "used until it is refitted on this component's values")
+# The same for the CLEAR models (CLEAR_MODELS, the records <key>@CLEAR), fitted on the values of 0.6.0 (2026-11-04). 0.8.0 computes
+# their input SMINTEr differently (intentional particles as purpose clauses on the parse, coh-metrix_resurrection 0.6.2-py; label
+# SMINTEr_WN / SMINTEr_GN instead of ..._LLMlist): on 460 English texts the components would shift by up to 2.2 z units with the old
+# weights. The records are None with REFIT_PENDING until the models are refitted on this component's values (duui-coh-metrix README,
+# "Refitting the CLEAR variants"); then empty the list of the language.
+CLEAR_INPUTS_CHANGED = {"de": ("SMINTEr",), "en": ("SMINTEr",)}
 
-# Best effort without UD (README, "Best effort without UD"): spaCy's TIGER (de) / ClearNLP (en) relations are mapped to UD
+# Best effort without UD (duui-coh-metrix README, "Best effort without UD"): spaCy's TIGER (de) / ClearNLP (en) relations are mapped to UD
 # (ud_mapping); the records that read the relations name the mapping as a method group after the public label, e.g.
-# SYNNP_TIGERmap, SMCAUSr_CLEARNLPmap_WN_DIMLEXeng_GUM (README rule 7). The keys (2026-11-03): the core keys whose code reads
+# SYNNP_TIGERmap, SMCAUSr_CLEARNLPmap_WN_DIMLEXeng_GUM (duui-coh-metrix README rule 7). The keys (2026-11-03): the core keys whose code reads
 # dep_type, head_index or the noun chunks (static, through the called functions and the blocks a block needs), together with
 # those whose values changed on UD input when the relations were perturbed (every label "dep", or every head the root; six
 # texts, de and en): the static analysis misses SYNSTRUTa and RDL2 (read through the dependency trees of SYNSTRUTa).
@@ -477,7 +481,7 @@ def _records() -> List[Record]:
 RECORDS = _records()
 RECORD_BY_KEY = {r.key: r for r in RECORDS}
 
-# version of each record's computation (README, "Index version"): 0.2.0 had "1.0" everywhere. "2.0": the meaning changed
+# version of each record's computation (duui-coh-metrix README, "Index version"): 0.2.0 had "1.0" everywhere. "2.0": the meaning changed
 # (another formula, unit or definition); "1.1": the values change, the meaning stays (fixes and edge cases of PR #305, e.g.
 # sentences without a word dropped, hyphenated words); "1.0": a new record (a new label_ttlab), or computed as in 0.2.0.
 _MAJOR = {"WRDFRQc", "WRDFRQc@WIKI", "RDL2", "RDL2@WIKI", "SYNNP", "DRPVAL", "DRINF", "SMCAUSr", "SMCAUSr@LLMlist",
@@ -489,12 +493,24 @@ _NEW = ({k for k in CORE_KEY_BY_INDEX.values() if k in _CONNECTIVE_KEYS} | {"SMC
 # are new only because their input indices changed, not the PCA method; the component is not 1.0.0 yet.
 # new in one language only: German WRDIMGc uses Köper & Schulte im Walde's norms, English WRDIMGc stays MRC (looked up by lemma)
 _NEW_IN = {"de": {"WRDIMGc"}, "en": set()}
-# the version of each record per language (README, "Index version")
+# the version of each record per language (duui-coh-metrix README, "Index version")
 VERSIONS = {lang: {r.key: "2.0" if r.key in _MAJOR else "1.0" if r.key in _NEW | _NEW_IN[lang] else "1.1" for r in RECORDS}
             for lang in _ALL}
+# 0.8.0 (coh-metrix_resurrection 0.6.2-py to 0.6.4-py). Major: SMINTEr's intentional particles are purpose clauses read on the
+# parse, no longer a word list (label without _LLMlist). Minor, the values change and the meaning stays: ARI's strokes include
+# punctuation marks and Linsear Write counts surface words, in both languages; English Dale-Chall counts regular inflections of
+# listed words as familiar (duui-coh-metrix README, "Readability formulas and textstat"). The _TEXTSTAT variants are unchanged.
+_MAJOR_080 = {"SMINTEr"}
+_MINOR_080 = {"de": {"RDARI", "RDLW"}, "en": {"RDARI", "RDLW", "RDDCRS"}}
+for _lang in _ALL:
+    for _key in _MAJOR_080:
+        VERSIONS[_lang][_key] = f"{int(VERSIONS[_lang][_key].split('.')[0]) + 1}.0"
+    for _key in _MINOR_080[_lang]:
+        _major, _minor = VERSIONS[_lang][_key].split(".")
+        VERSIONS[_lang][_key] = f"{_major}.{int(_minor) + 1}"
 assert DEPENDENCY_KEYS <= RECORD_BY_KEY.keys(), sorted(DEPENDENCY_KEYS - RECORD_BY_KEY.keys())
 
-# label_ttlab is unique per output (README, "Index labels"): checked for both languages, with and without GermaNet
+# label_ttlab is unique per output (duui-coh-metrix README, "Index labels"): checked for both languages, with and without GermaNet
 for _lang in _ALL:
     for _verbs, _germanet in (("GN", True), ("SEEDlist", False)):
         _labels = [r.template.format(**dict(_groups(_lang, _verbs, _germanet), vectors="SPACYlg"))
@@ -550,7 +566,8 @@ def _missing_resources(lang: str, hints: ResourceHints = ResourceHints()) -> Dic
         checks = (("DIMLEXeng", core.dimlex_en_entries is not None, "DiMLex-Eng", "DIMLEX_EN_PATH"),
                   ("SUBTLEX", found(st.subtlex_us_path), "SUBTLEX-US", "SUBTLEX_US_PATH"),
                   ("BRYSBAERT", found(st.brysbaert_path), "the Brysbaert et al. norms", "BRYSBAERT_PATH"),
-                  ("KUPERMAN", found(st.kuperman_path), "the Kuperman et al. norms", "KUPERMAN_PATH"))
+                  ("KUPERMAN", found(st.kuperman_path), "the Kuperman et al. norms", "KUPERMAN_PATH"),
+                  ("MRC", found(st.mrc_en_path), "the MRC Psycholinguistic Database", "MRC_EN_PATH"))
     for group, ok, name, env in checks:
         if not ok:
             missing[group] = f"{name} ({hints.env_prefix}{env})"
@@ -652,7 +669,7 @@ def _parse_index_names(value: Optional[str]) -> List[str]:
 
 
 def _resolve_index_selection(include: Optional[str], exclude: Optional[str], ttlab_labels: Dict[str, str]) -> Set[str]:
-    # The selected records as a set of record keys (README, "Selecting indices"); as in duui-coh-metrix 0.2.0. Names are, from least
+    # The selected records as a set of record keys (duui-coh-metrix README, "Selecting indices"); as in duui-coh-metrix 0.2.0. Names are, from least
     # to most specific: "*", a group (type_name), a prefix of label_ttlab ending in "*" (a longer prefix is more specific), a
     # label_v3, a label_ttlab; case-insensitive. For each index the most specific matching name decides; exclude wins on a tie.
     # An empty include means "*". A label_v3 selects every record of the index (its variants too). Only the selected records
@@ -749,12 +766,12 @@ class TextImagerRequest(BaseModel):
     language: str
     text: str
     paragraphs: List[Paragraph]
-    # comma-separated index names (README, "Selecting indices")
+    # comma-separated index names (duui-coh-metrix README, "Selecting indices")
     include_indices: Optional[str] = None
     exclude_indices: Optional[str] = None
-    # "true": the fallbacks also next to their main record, not only instead of it (README, "Fallbacks"); default false
+    # "true": the fallbacks also next to their main record, not only instead of it (duui-coh-metrix README, "Fallbacks"); default false
     all_records: Optional[str] = None
-    # source of the token vectors (README, "Vectors"): WordEmbedding (vectors = their shortName, vectors_available = all
+    # source of the token vectors (duui-coh-metrix README, "Vectors"): WordEmbedding (vectors = their shortName, vectors_available = all
     # shortNames in the CAS, comma-separated) or SpacyToken (vectors = the parameter, default SPACY, and the spaCy model of the
     # tokens from the CAS)
     vectors_source: Optional[str] = None
@@ -763,7 +780,7 @@ class TextImagerRequest(BaseModel):
     vectors_model: Optional[str] = None
 
 
-# Index labels (README, "Index labels"; docs/label-scheme.md): label_v3 the public label (Coh-Metrix 3.0, or <NAME>_ext), unique,
+# Index labels (duui-coh-metrix README, "Index labels"; duui-coh-metrix docs/label-scheme.md): label_v3 the public label (Coh-Metrix 3.0, or <NAME>_ext), unique,
 # the UIMA type; label_ttlab the internal label with the method and resource groups; label_v2 the Coh-Metrix 2.x label ("n/a"
 # where there is none, None for project-only indices); version of the computation.
 class Index(BaseModel):
@@ -808,7 +825,7 @@ def _core_request(request: TextImagerRequest, lang: str, vectors_group: str) -> 
 
 def process(request: TextImagerRequest, hints: ResourceHints = ResourceHints()) -> List[Index]:
     """the records of one document: every selected index with a value or an error, in output order"""
-    # German and English only, read in UD; spaCy's TIGER / ClearNLP labels are mapped to UD (best effort, README "Best effort
+    # German and English only, read in UD; spaCy's TIGER / ClearNLP labels are mapped to UD (best effort, duui-coh-metrix README "Best effort
     # without UD"). Other languages and UD version 1 input are refused, with the reason (the core's _language and label_scheme).
     try:
         lang = core._language(request)
@@ -830,11 +847,12 @@ def process(request: TextImagerRequest, hints: ResourceHints = ResourceHints()) 
     core_request = _core_request(request, lang, vectors_group)
 
     # the core keys of the selected records; the Text Easability components need their model's inputs (main and CLEAR
-    # models); none of them on mapped input, nor the main ones while their model is not refitted (MODEL_INPUTS_CHANGED)
+    # models); none of them on mapped input, nor while their model is not refitted (MODEL_INPUTS_CHANGED, CLEAR_INPUTS_CHANGED)
     pending = MODEL_INPUTS_CHANGED.get(lang)
+    clear_pending = CLEAR_INPUTS_CHANGED.get(lang)
     pc_main = output & EASABILITY_KEYS if scheme == "UD" and not pending else frozenset()
     clear_keys = {key for key in output if key.endswith("@CLEAR")}
-    pc_clear = clear_keys if scheme == "UD" else set()
+    pc_clear = clear_keys if scheme == "UD" and not clear_pending else set()
     wanted = {key for key in output if key not in EASABILITY_KEYS and key not in clear_keys}
     if pc_main:
         wanted |= _model_inputs(lang)
@@ -847,6 +865,9 @@ def process(request: TextImagerRequest, hints: ResourceHints = ResourceHints()) 
         model = (core.easability_models.get(lang) or {}).get("model_id", "")
         results.update({key: (None, REFIT_PENDING.format(model=model, inputs=", ".join(pending)))
                         for key in output & EASABILITY_KEYS})
+    if scheme == "UD" and clear_pending:
+        model = (CLEAR_MODELS.get(lang) or {}).get("model_id", "")
+        results.update({key: (None, REFIT_PENDING.format(model=model, inputs=", ".join(clear_pending))) for key in clear_keys})
     if pc_main:
         try:
             results.update(_easability(results, lang, core_request.vectors))

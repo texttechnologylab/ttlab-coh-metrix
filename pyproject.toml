@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ttlab-coh-metrix"
-version = "0.7.0"
+version = "0.8.0"
 description = "Coh-Metrix indices of text cohesion and readability for German and English"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -17,7 +17,7 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Text Processing :: Linguistic",
 ]
-# exact versions: the values are verified with these (duui-coh-metrix 0.7.0)
+# exact versions: the values are verified with these (duui-coh-metrix 0.8.0)
 dependencies = [
     "depedit==4.0.0.0",
     "germanetpy==0.2.5",
@@ -30,7 +30,7 @@ dependencies = [
     "pydantic-settings==2.16.2",
     "scikit-learn==1.9.1",
     "scipy==1.18.1",
-    "textstat-ttlab==0.7.12.post1",
+    "textstat-ttlab==0.7.12.post2",
 ]
 
 [project.scripts]

@@ -43,7 +43,7 @@ def _env(name: str):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(populate_by_name=True, extra="ignore", frozen=True)
+    model_config = SettingsConfigDict(populate_by_name=True, extra="forbid", frozen=True)
 
     # the folder of `ttlab-coh-metrix download`: the defaults of the paths below
     data_dir: Optional[Path] = _env("data_dir")

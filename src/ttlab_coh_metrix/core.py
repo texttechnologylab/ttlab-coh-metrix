@@ -1,14 +1,16 @@
 """The computation of the Coh-Metrix indices (Coh-Metrix 0.4.0-py core, PR #305): German and English read in Universal
 Dependencies. `compute(request, wanted)` gives {key: (value, error)} for the wanted index keys and runs only the steps they
 need (KEY_BLOCK, BLOCK_DEPS). Labels, variants and the Text Easability components are in records.py. Resources are read at
-import from the paths in `settings` (config.Settings of the first CohMetrix of the process)."""
+import from the paths in `settings` (config.Settings of the first CohMetrix of the process). Since 0.8.0 SMINTEr's purpose
+clauses of coh-metrix_resurrection 0.6.2-py (_purpose_markers) and the readability counts of its 0.6.3-py and 0.6.4-py
+(_readability_scores, _en_dc_base_forms)."""
 import bisect
 import csv
 import json
 import re
 import logging
 import threading
-import textstat
+import textstat_ttlab as textstat   # the textstat fork of textstat-ttlab (its own import name)
 import math
 
 from contextvars import ContextVar
@@ -222,7 +224,7 @@ else:
     logger.warning("No GermaNet path defined. Metrics based on GermaNet will return None")
     germanet = None
 
-# Fix B3 (2026-10-28, README): fallbacks for German content lemmas GermaNet does not list, used by
+# Fix B3 (2026-10-28, duui-coh-metrix README): fallbacks for German content lemmas GermaNet does not list, used by
 # WRDPOLc and WRDHYPn/v/nv, which skipped them (5.3 % of the noun tokens of the fix sample; the fallbacks recover 73.8 % of those):
 # - old spelling -> current spelling from GermaNet's own old_orthform / old_orthvar ("Fluß" -> "Fluss", "Prozeß" -> "Prozess");
 # - a noun -> its compound head (_de_compound_head: "Tankrabatt" -> "Rabatt"). Against GermaNet's compound annotation (5,000
@@ -554,8 +556,9 @@ def cm_deswlltd(paragraphs: List[Paragraph]) -> Optional[float]:
 # so RDFRE and RDFKGL follow from DESSL and DESWLsy as Coh-Metrix 3.0 defines them. Formula constants, thresholds and easy-word lists
 # as in textstat 0.7.12 (backend/metrics; for German its resources/de list of 2,579 words): FRE with Amstad's German constants;
 # polysyllabic (SMOG, Wiener Sachtextformel) = 3 or more syllables; difficult = not an easy word and 3 or more syllables (Fog), 2 or
-# more (Spache), any (Dale-Chall); Linsear Write on the first 100 words and the sentences they reach. ARI counts letters and digits per
-# word, Coleman-Liau and the Wiener long words (more than 6) letters only.
+# more (Spache), any (Dale-Chall); Linsear Write on the first 100 words and the sentences they reach, in surface words since
+# 0.8.0. ARI counts every character but white space, punctuation marks included (since 0.8.0; letters and digits before),
+# Coleman-Liau and the Wiener long words (more than 6) letters only.
 _FRE_CONSTANTS = {"de": (180.0, 1.0, 58.5), "en": (206.835, 1.015, 84.6)}
 _EASY_WORDS: Dict[str, Set[str]] = {}
 
@@ -565,6 +568,27 @@ def _easy_words(lang: str) -> Set[str]:
         with open(Path(textstat.__file__).parent / "resources" / lang / "easy_words.txt", encoding="utf-8") as fh:
             _EASY_WORDS[lang] = {line.strip() for line in fh}
     return _EASY_WORDS[lang]
+
+
+def _en_dc_base_forms(word: str) -> Set[str]:
+    """Base forms a regular inflection of an English word can come from, for the Dale-Chall count (since 0.8.0, from
+    coh-metrix_resurrection 0.6.3-py): Dale & Chall (1948) count regular noun plurals, regular past tense and
+    progressive (-ing) forms of a word on the list as familiar, since the list holds base forms. Candidates: -s / -es / -ies -> y;
+    -ed / -ied -> y; -ing; with a final e restored and a doubled consonant undone ("hired" -> "hire", "hopped" -> "hop",
+    "making" -> "make"); stems of at least two letters ("doing", "tried"). No bare -d: it adds nothing to -ed with a restored e
+    and makes non-inflections familiar ("fund" -> "fun", "tend" -> "ten"). Irregular forms the list needs are on it ("went",
+    "children"); possessives are already handled, as "'s" is a token of its own here."""
+    out = set()
+    for suf, rep in (("ies", "y"), ("es", ""), ("s", "")):
+        if word.endswith(suf) and len(word) > len(suf) + 1:
+            out.add(word[:-len(suf)] + rep)
+    for suf in ("ied", "ed", "ing"):
+        if word.endswith(suf) and len(word) >= len(suf) + 2:
+            stem = word[:-len(suf)]
+            out |= {stem + "y"} if suf == "ied" else {stem, stem + "e"}
+            if len(stem) > 2 and stem[-1] == stem[-2]:
+                out.add(stem[:-1])
+    return out
 
 
 def _readability_scores(paragraphs: List[Paragraph], lang: str) -> Dict[str, float]:
@@ -577,37 +601,52 @@ def _readability_scores(paragraphs: List[Paragraph], lang: str) -> Dict[str, flo
     # looked up with it ("don't") where the list has the pair
     surface = _surface_words(paragraphs)
     letters = [0 if cont else sum(c.isalpha() for c in sf) for _, sf, cont in surface]
-    alnum = [0 if cont else sum(c.isalnum() for c in sf) for _, sf, cont in surface]
+    # ARI's strokes (since 0.8.0, from coh-metrix_resurrection 0.6.4-py): every character but white space, punctuation marks
+    # included, as in Smith & Senter (1967, p. 7) and textstat; before, letters and digits only. A split contraction's surface
+    # counts once.
+    strokes = (sum(0 if cont else sum(not c.isspace() for c in sf) for _, sf, cont in surface)
+               + sum(not c.isspace() for p in paragraphs for s in p.sentences for t in s.tokens if t.is_punct for c in t.text or ""))
     easy = _easy_words(lang)
     clitic = lambda t: (t.text or "").lower().replace("’", "'") in _EN_CLITICS
-    hard = []
+    # attached: part of the word before it (a further word of a split contraction, an English clitic)
+    attached, hard = [], []
     for k, (t, sf, cont) in enumerate(surface):
         prev, nxt = surface[k - 1][0] if k else None, surface[k + 1][0] if k + 1 < len(surface) else None
-        if cont or (lang == "en" and clitic(t) and prev is not None and prev.end == t.begin):
+        attached.append(cont or (lang == "en" and clitic(t) and prev is not None and prev.end == t.begin))
+        if attached[-1]:
             hard.append(False)
         elif (lang == "en" and nxt is not None and nxt.begin == t.end and clitic(nxt)
               and (sf + nxt.text).lower().replace("’", "'") in easy):
             hard.append(False)
         else:
             hard.append(sf.lower() not in easy)
+    # Dale-Chall only (English, since 0.8.0): a regular inflection of a listed word is familiar (_en_dc_base_forms); Fog and Spache
+    # keep the plain lookup, their own counting rules differ
+    hard_dc = [h and not (lang == "en" and _en_dc_base_forms(sf.lower()) & easy) for h, (_, sf, _) in zip(hard, surface)]
     n_words, n_sent = len(words), len(sentences)
     pct = lambda n: 100 * n / n_words
     asl, asw = n_words / n_sent, sum(syllables) / n_words
     ms, es = pct(sum(n >= 3 for n in syllables)), pct(sum(n == 1 for n in syllables))
-    iw, pdw = pct(sum(n > 6 for n in letters)), pct(sum(hard))
-    # Linsear Write: the first 100 words and the sentences they reach
-    lw_sent, before = 0, 0
-    for s in sentences:
-        lw_sent += 1 if s and before < 100 else 0
-        before += len(s)
-    lw = sum(3 if n >= 3 else 1 for n in syllables[:100]) / lw_sent
+    iw, pdw = pct(sum(n > 6 for n in letters)), pct(sum(hard_dc))
+    # Linsear Write: the first 100 words and the sentences they reach. In surface words since 0.8.0 (from coh-metrix_resurrection
+    # 0.6.4-py), as textstat and the original count the words between spaces: an attached word adds its syllables to the word
+    # before it and scores no point of its own (before, "zum" scored two easy words, "zu" + "dem", and "don't" two, "do" + "n't")
+    sent_of = [i for i, s in enumerate(sentences) for _ in s]
+    lw_syll, lw_sent_of = [], []
+    for n, a, i in zip(syllables, attached, sent_of):
+        if a and lw_syll:
+            lw_syll[-1] += n
+        else:
+            lw_syll.append(n)
+            lw_sent_of.append(i)
+    lw = sum(3 if n >= 3 else 1 for n in lw_syll[:100]) / len(set(lw_sent_of[:100]))
     base, sl_weight, sy_weight = _FRE_CONSTANTS[lang]
     return {
         "FRE": base - sl_weight * asl - sy_weight * asw,
         "FKGL": 0.39 * asl + 11.8 * asw - 15.59,
         "FOG": 0.4 * (asl + pct(sum(h and n >= 3 for h, n in zip(hard, syllables)))),
         "SMOG": 1.043 * math.sqrt(30 * sum(n >= 3 for n in syllables) / n_sent) + 3.1291,
-        "ARI": 4.71 * sum(alnum) / n_words + 0.5 * asl - 21.43,
+        "ARI": 4.71 * strokes / n_words + 0.5 * asl - 21.43,
         "CLI": 0.058 * pct(sum(letters)) - 0.296 * pct(n_sent) - 15.8,
         "LW": (lw - 2 if lw <= 20 else lw) / 2,
         "DCRS": 0.1579 * pdw + 0.0496 * asl + (3.6365 if pdw > 5 else 0),
@@ -2471,6 +2510,11 @@ def _load_mrc_database(
         filepath = str(RESOURCES) + "/mrc_psycholinguistic_database_de.csv"
     else:
         filepath = settings.mrc_en_path or ""
+        # the English database is user-supplied: without it the MRC ratings are missing (their records are None with the hint
+        # of records._missing_resources), the other English norms (Kuperman, Brysbaert) are still computed
+        if not Path(filepath).is_file():
+            logger.warning("English MRC database not found at \"%s\": the English MRC ratings will return None", filepath)
+            return {}
 
     def _parse_mrc_rating(value) -> Optional[float]:
         if value is None:
@@ -2561,7 +2605,7 @@ def _load_mrc_database(
 # FV1 fix: Removed old mrc_dict creation
 #mrc_dict = _load_mrc_database
 
-# German word norms (README): native norms where they exist, one source per index,
+# German word norms (duui-coh-metrix README): native norms where they exist, one source per index,
 # looked up by lemma (exact case first, since Köper keeps nouns and verbs apart, "Essen" / "essen"; then lower case). The
 # translated MRC table rated 12-31 % of the content-word tokens of the fix sample as looked up before (lower-cased word form).
 # - Concreteness, Imageability: Köper & Schulte im Walde (2016, LREC), AbstConc and IMG (0-10; automatically extended from
@@ -3234,7 +3278,7 @@ def _count_connectives_llmlist(
 # CONNECTIVES from DiMLex (2026-10-27: new lists with a rule that sorts out the wrong readings)
 #
 # Lexicon: DiMLex, the German connective lexicon (github.com/discourse-lab/dimlex, CC BY-NC-SA 4.0), read from
-# settings.dimlex_path (DUUI_COH_METRIX_DIMLEX_PATH; licensed like GermaNet: never copied into this folder or an image).
+# settings.dimlex_path (TTLAB_COH_METRIX_DIMLEX_PATH; licensed like GermaNet: never copied into this folder or an image).
 # Without it, and for languages other than German (no DiMLex-Eng here), the CNC* indices and SMCAUSvp/SMCAUSr are None.
 #
 # Which candidate is a connective: the rules of GAT's connectives.py (2026-10-06; `load_dimlex`, `candidates`, `decide`),
@@ -4532,6 +4576,63 @@ def _count_phrase_matches(
 
     return count
 
+# Purpose clauses as intentional particles (SMINTEr's numerator; since 0.8.0, from coh-metrix_resurrection 0.6.2-py). Until 0.7.0
+# English counted only the phrases in order (not) to, so as (not) to, in order that, lest (recall .05-.08 on GUM's purpose units),
+# German every "um" tagged KOUI and "auf dass". Now one rule on the UD parse: an adverbial clause (advcl) is a purpose clause if
+# its head has a "to" mark and VerbForm=Inf (English) or an "um" mark (German, um ... zu), or, finite, the mark "so that", "in
+# order that" or "lest" (English; "that" and "order" as fixed) or "damit" or "auf dass" (German); not when its governor is a
+# degree word or has one as advmod or mark (too / enough, zu / genug: "too heavy to lift", "gut genug, um mitzumachen"). Counted
+# once per clause, at its mark. Gold: English GUM test (Stanza) precision .72 / recall .70, German PCC .97 / .82, the 30-excerpt
+# hand count .73 / .85 and .92 / .85.
+_PURPOSE_DEGREE = {"en": {"too", "enough"}, "de": {"zu", "genug"}}
+
+
+def _purpose_markers(sentence: Sentence, lang: Optional[str]) -> set:
+    """token positions of the purpose clauses' marks in one sentence (see above)"""
+    toks = sentence.tokens
+    lang = "en" if lang == "en" else "de"
+    kids = defaultdict(list)
+    for i, t in enumerate(toks):
+        if t.head_index is not None and t.head_index != i:
+            kids[t.head_index].append(i)
+    dep = lambda t: (t.dep_type or "").strip().lower().split(":")[0]
+    low = lambda k: (toks[k].text or "").lower()
+    lemma = lambda k: (toks[k].lemma or toks[k].text or "").lower()
+    out = set()
+    for h, t in enumerate(toks):
+        if dep(t) != "advcl":
+            continue
+        marks = [k for k in kids[h] if dep(toks[k]) == "mark"]
+        mtxt = {low(k): k for k in marks}
+        g = t.head_index
+        if g is not None and 0 <= g < len(toks) and g != h and (
+                lemma(g) in _PURPOSE_DEGREE[lang] - {"zu", "too"}
+                or any(lemma(k) in _PURPOSE_DEGREE[lang] and dep(toks[k]) in ("advmod", "mark") for k in kids[g] if k != h)):
+            continue
+        hit = None
+        if lang == "en":
+            if "to" in mtxt and t.morph_verbform == "Inf":
+                hit = min(marks)
+            else:
+                fixed = lambda k: {low(j) for j in kids[k] if dep(toks[j]) == "fixed"}
+                for k in marks:
+                    w = low(k)
+                    if (w == "so" and "that" in fixed(k)) or (w == "in" and {"order", "that"} <= fixed(k)) or w == "lest":
+                        hit = k
+        else:
+            if "um" in mtxt:
+                hit = mtxt["um"]
+            elif "damit" in mtxt:
+                hit = mtxt["damit"]
+            else:
+                k = mtxt.get("dass", mtxt.get("daß"))
+                if k is not None and k > 0 and low(k - 1) == "auf":
+                    hit = k - 1
+        if hit is not None:
+            out.add(hit)
+    return out
+
+
 def count_verbs(
     poses,
     words,
@@ -4562,16 +4663,19 @@ def _count_verbs_uncached(
     # Causal particles (SMCAUSvp, SMCAUSr) are DiMLex connectives since 2026-10-27: _dimlex_causal_particles.
     # German "um ... zu" by its tag: "um" as KOUI; the phrase "um zu" only matched when nothing stood
     # between ("um zu helfen", not "um ihr zu helfen"), so SMINTEr was 0 in 293 of 300 German texts.
+    # Since 0.8.0 (coh-metrix_resurrection 0.6.2-py): intentional particles are purpose clauses read on the parse
+    # (_purpose_markers), the same rule for both languages; the word lists above (phrases, "um" as KOUI) count only where no
+    # parse is given.
     language = causal_practical_set.get("language")
     particle_tags = causal_practical_set.get("intentional_particle_tags", set())
     for i, sent in enumerate(poses):
-        counters["intentional_particles"] += _count_phrase_matches(
-            words[i],
-            causal_practical_set["intentional_particles"]
-        )
-        if particle_tags and sentences is not None and i < len(sentences):
-            counters["intentional_particles"] += sum(
-                1 for t in sentences[i].tokens if ((t.text or "").lower(), t.pos_value) in particle_tags)
+        if sentences is not None and i < len(sentences):
+            counters["intentional_particles"] += len(_purpose_markers(sentences[i], language))
+        else:
+            counters["intentional_particles"] += _count_phrase_matches(
+                words[i],
+                causal_practical_set["intentional_particles"]
+            )
 
         for j, pos in enumerate(sent):
             if pos != "VERB":
@@ -4701,7 +4805,7 @@ _de_causal_verbs_expanded = _germanet_expand_verb_lemmas({"verursachen", "bewirk
 _de_intentional_verbs_expanded = _germanet_expand_verb_lemmas({"beabsichtigen", "planen"})
 # Without GermaNet (no path, an empty or missing folder, or a folder without GermaNet) the German verb inventories are the hand-
 # written seed lists, as in duui-coh-metrix 0.2.0; the indices built on them (SMCAUSv, SMCAUSvp, SMINTEp, SMCAUSr, SMINTEr) name
-# them in their label (_SEEDlist instead of _GN, README rule 7; decision 2026-11-02). With GermaNet: the expansion plus the seeds.
+# them in their label (_SEEDlist instead of _GN, duui-coh-metrix README rule 7; decision 2026-11-02). With GermaNet: the expansion plus the seeds.
 GERMAN_VERB_INVENTORY = "GN" if (_de_causal_verbs_expanded and _de_intentional_verbs_expanded) else "SEEDlist"
 if GERMAN_VERB_INVENTORY == "SEEDlist":
     _de_causal_verbs_expanded = set(_DE_CAUSAL_SEED)
@@ -5389,7 +5493,7 @@ def _detect_german_aspect(sentence: Sentence):
         return ('IN_PROGRESS', progressive_confidence, progressive_evidence)
     if progressive is None:
         return ('UNRESOLVED', progressive_confidence, progressive_evidence)
-    # the German perfect (haben / sein + participle; detected by _de_detect_perfect_component, checked against gold, README C1)
+    # the German perfect (haben / sein + participle; detected by _de_detect_perfect_component, checked against gold, duui-coh-metrix README C1)
     # is COMPLETED, as the English perfect is (before it only fed the completion test, so a Perfekt
     # sentence had the state of a present-tense one, "Er hat gestern gearbeitet" = "Er arbeitet")
     grammatical_aspect, perfect_confidence, perfect_evidence = _detect_german_grammatical_aspect(sentence)
@@ -5945,7 +6049,7 @@ def _sha256(path) -> Optional[str]:
 
 
 # hashed at import, so that the hash is that of the code that runs
-_CODE_SHA256 = {"cohmetrix_core.py": _sha256(__file__), "ud_mapping.py": _sha256(ud_mapping.__file__),
+_CODE_SHA256 = {"core.py": _sha256(__file__), "ud_mapping.py": _sha256(ud_mapping.__file__),
                 "depedit/clearnlp_additions.ini": _sha256(os.path.join(ud_mapping._DEPEDIT_DIR, "clearnlp_additions.ini")),
                 "depedit/stan2uni.ini": _sha256(settings.depedit_stan2uni_path)}
 
@@ -5959,18 +6063,27 @@ def versions_record(language: str) -> dict:
     resources = ({"germanet": Path(settings.germanet_path).name if germanet is not None else None,
                   "subtlex_de": found(settings.subtlex_de_path), "koeper": found(settings.koeper_path),
                   "birchenough": found(settings.birchenough_path)} if lang == "de" else
-                 {"wordnet": wn.get_version(), "subtlex_us": found(settings.subtlex_us_path),
-                  "brysbaert": found(settings.brysbaert_path), "kuperman": found(settings.kuperman_path)})
+                 {"wordnet": None, "subtlex_us": found(settings.subtlex_us_path), "brysbaert": found(settings.brysbaert_path),
+                  "kuperman": found(settings.kuperman_path), "mrc": found(settings.mrc_en_path)})
+    # without the NLTK data the WordNet version is None with a hint (the library's data is user-supplied)
+    errors = {}
+    if lang != "de":
+        try:
+            resources["wordnet"] = wn.get_version()
+        except LookupError:
+            errors["wordnet"] = ("NLTK data not found: run `ttlab-coh-metrix download <folder>` and set data_dir, or set "
+                                 "nltk_data_path")
     return {"code_sha256": _CODE_SHA256,
             "lsa": {"truncated_svd": settings.lsa_use_truncated_svd, "svd_components": settings.lsa_svd_components},
-            "easability_model": Path(model).name, "easability_model_sha256": _sha256(model), "resources": resources}
+            "easability_model": Path(model).name, "easability_model_sha256": _sha256(model), "resources": resources,
+            "errors": errors}
 
 
 def compute(request: TextImagerRequest, wanted: Optional[Set[str]] = None) -> Dict[str, Tuple[Optional[float], Optional[str]]]:
     """the values of the indices `wanted` (core keys, e.g. "DESPC", "RDFOG"; None: all) for one text: {key: (value, error)}.
     Only the blocks the wanted indices need are computed (BLOCK_DEPS). An error inside an index sets that index's error; an
     error outside the indices sets it for every wanted index not computed yet. Labels, variants and the Text Easability
-    components are the DUUI layer's (duui.py)."""
+    components are in records.py."""
     lang = _language(request)   # "de" or "en"
     results: Dict[str, Tuple[Optional[float], Optional[str]]] = {}
     active = _active_blocks(wanted)
@@ -5996,7 +6109,7 @@ def compute(request: TextImagerRequest, wanted: Optional[Set[str]] = None) -> Di
 
         # German (2026-10-28) and English (2026-10-29) are read in UD: relation labels in
         # lower case as UD writes them (an upstream annotator may upper-case them, as the duui-spacy container does), the root as
-        # "root". spaCy's TIGER / ClearNLP labels are mapped to UD (best effort, ud_mapping; duui.py marks the indices).
+        # "root". spaCy's TIGER / ClearNLP labels are mapped to UD (best effort, ud_mapping; records.py marks the indices).
         for t in tokens:
             t.dep_type = (t.dep_type or "").strip().lower()
             if t.dep_type == "--":
@@ -7272,7 +7385,7 @@ def compute(request: TextImagerRequest, wanted: Optional[Set[str]] = None) -> Di
             results["RDL2"] = (rdl2, rdl2_error)
 
 
-        # ---------------------------------------------------------------- variants (decision 2026-11-02, README rules 4, 7)
+        # ---------------------------------------------------------------- variants (decision 2026-11-02, duui-coh-metrix README rules 4, 7)
         if "WRDFRQ@WIKI" in active:
             # the Wikipedia samples shipped with the component, log10 as the main frequencies
             _wiki = "wiki-20220301-sample10000"
