@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ttlab-coh-metrix"
-version = "0.8.1"
+version = "0.8.2"
 description = "Coh-Metrix indices of text cohesion and readability for German and English"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -39,6 +39,7 @@ ttlab-coh-metrix = "ttlab_coh_metrix.cli:main"
 [project.urls]
 Homepage = "https://cohmetrix.core.texttechnologylab.org/"
 Repository = "https://github.com/texttechnologylab/ttlab-coh-metrix"
+Paper = "https://arxiv.org/abs/2612.02824"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ttlab_coh_metrix"]

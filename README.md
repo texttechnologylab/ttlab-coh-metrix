@@ -11,6 +11,8 @@ measures. Every index carries its Coh-Metrix 3.0 label and an internal label
 that names the resources used where they differ from or replace those of
 Coh-Metrix 3.0 (see [Index labels](#index-labels)).
 
+The implementation and its validation are described in the paper
+[Coh-Metrix for German](https://arxiv.org/abs/2612.02824) (see [Cite](#cite)).
 More about the Coh-Metrix implementation by the TTLab:
 [cohmetrix.core.texttechnologylab.org](https://cohmetrix.core.texttechnologylab.org/).
 
@@ -739,7 +741,14 @@ with other vectors their components are `None`.
 
 ## Cite
 
-If you use this library, please cite Coh-Metrix:
+If you use this library, please cite:
+
+Daniel Baumartz, Maxim Konca, Alexander Mehler, Mevlüt Bagci, Felix Voll and
+Quentin Weinbrenner. (2026). "Coh-Metrix for German: Development, Validation,
+and Cross-Linguistic Evaluation of a Multilevel Text Analysis Resource."
+arXiv:2612.02824 [cs.CL]. [[arXiv](https://arxiv.org/abs/2612.02824)]
+
+and Coh-Metrix:
 
 Arthur C. Graesser, Danielle S. McNamara, Max M. Louwerse and Zhiqiang Cai.
 (2004). "Coh-Metrix: Analysis of text on cohesion and language." Behavior
@@ -753,6 +762,16 @@ University Press. [[DOI](https://doi.org/10.1017/CBO9780511894664)]
 ### BibTeX
 
 ```
+@misc{Baumartz:et:al:2026,
+      title={Coh-Metrix for German: Development, Validation, and Cross-Linguistic Evaluation of a Multilevel Text Analysis Resource},
+      author={Daniel Baumartz and Maxim Konca and Alexander Mehler and Mevlüt Bagci and Felix Voll and Quentin Weinbrenner},
+      year={2026},
+      eprint={2612.02824},
+      archivePrefix={arXiv},
+      primaryClass={cs.CL},
+      url={https://arxiv.org/abs/2612.02824},
+}
+
 @article{Graesser:et:al:2004,
   title   = {Coh-Metrix: Analysis of text on cohesion and language},
   author  = {Graesser, Arthur C. and McNamara, Danielle S. and Louwerse, Max M. and Cai, Zhiqiang},
