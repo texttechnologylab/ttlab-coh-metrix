@@ -3,7 +3,7 @@
 #
 #   ./release.sh build    build and check only; the files land in dist/
 #   ./release.sh test     build, upload to TestPyPI, install it from there into a fresh venv and smoke test it
-#   ./release.sh pypi     build, upload to PyPI (asks for confirmation)
+#   ./release.sh pypi     build, upload to PyPI (asks for confirmation), then tag the commit v<version> (annotated, local)
 #
 # Tokens (next to this script, never committed): pypi_token_test.txt (TestPyPI), pypi_token.txt (PyPI).
 set -euo pipefail
@@ -35,6 +35,11 @@ if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   git status --short --untracked-files=no
   [ "$TARGET" = pypi ] && die "uncommitted changes to tracked files; commit them first (they would not be in the release)"
   echo "warning: the uncommitted changes above are NOT in this build (it uses the commit)"
+fi
+
+TAG=v$VERSION
+if [ "$TARGET" = pypi ] && git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+  [ "$(git rev-parse "$TAG^{commit}")" = "$COMMIT" ] || die "tag $TAG exists on another commit ($(git rev-parse --short "$TAG^{commit}"))"
 fi
 
 if [ -n "$INDEX" ]; then
@@ -129,8 +134,19 @@ import ttlab_coh_metrix as t
 assert t.__version__ == '$VERSION', t.__version__
 print('installed', t.__version__, '-', len(t.CohMetrix().catalog()), 'indices in the catalog')" 2>/dev/null)
 
+# ------------------------------------------------------------------ 6. tag the released commit (PyPI only; pushing stays manual)
+if [ "$TARGET" = pypi ]; then
+  step "tag $TAG"
+  if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+    echo "$TAG already on ${COMMIT:0:7}"
+  else
+    git tag -a "$TAG" "$COMMIT" -m "$NAME $VERSION"
+    echo "tagged ${COMMIT:0:7} as $TAG"
+  fi
+fi
+
 step "done"
 if [ "$TARGET" = pypi ]; then
-  echo "tag and push it yourself:"
-  echo "  git tag v$VERSION ${COMMIT:0:7} && git push origin main v$VERSION"
+  echo "push the commit and the tag yourself:"
+  echo "  git push origin main $TAG"
 fi

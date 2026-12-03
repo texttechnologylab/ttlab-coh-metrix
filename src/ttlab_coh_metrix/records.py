@@ -424,17 +424,16 @@ FALLBACK_KEYS = frozenset(key for _, key, *_ in VARIANTS if key.endswith(("@LLMl
 # 0), German SMTEMP ("würde" + infinitive future, Konjunktiv II the tense of its form). The models are not used while an input
 # is listed here: empty the list of a language once its model is refitted on this component's values.
 # 2026-11-04: both refitted on this component's values (refv1-ud-rr-cr4, refa-en-rr-gn-cr4), so both lists are empty.
-# 2026-11-05: refv1-ud-rr-cr5 / refa-en-rr-gn-cr5 (coh-metrix_resurrection 0.6.1-py; German cr5 has cr4's weights, English cr5 is
+# 2026-11-05: refv1-ud-rr-cr5 / refa-en-rr-gn-cr5 (German cr5 has cr4's weights, English cr5 is
 # fitted on reference corpus A parsed with the ELECTRA-large tokenizer); the lists stay empty.
 MODEL_INPUTS_CHANGED = {"de": (), "en": ()}
 REFIT_PENDING = ("not computed: the Text Easability model {model} was fitted on inputs computed differently ({inputs}); it is not "
                  "used until it is refitted on this component's values")
-# The same for the CLEAR models (CLEAR_MODELS, the records <key>@CLEAR), fitted on the values of 0.6.0 (2026-11-04). 0.8.0 computes
-# their input SMINTEr differently (intentional particles as purpose clauses on the parse, coh-metrix_resurrection 0.6.2-py; label
-# SMINTEr_WN / SMINTEr_GN instead of ..._LLMlist): on 460 English texts the components would shift by up to 2.2 z units with the old
-# weights. The records are None with REFIT_PENDING until the models are refitted on this component's values (duui-coh-metrix README,
-# "Refitting the CLEAR variants"); then empty the list of the language.
-CLEAR_INPUTS_CHANGED = {"de": ("SMINTEr",), "en": ("SMINTEr",)}
+# The same for the CLEAR models (CLEAR_MODELS, the records <key>@CLEAR). First fitted on the values of 0.6.0 (2026-11-04); 0.8.0
+# computes their input SMINTEr differently (intentional particles as purpose clauses on the parse; label SMINTEr_WN / SMINTEr_GN
+# instead of ..._LLMlist), so the records were None with REFIT_PENDING in 0.8.0-0.8.2. 2026-12-03: both refitted on the values of
+# 0.8.2 (duui-coh-metrix README, "Refitting the CLEAR variants"), so both lists are empty.
+CLEAR_INPUTS_CHANGED = {"de": (), "en": ()}
 
 # Best effort without UD (duui-coh-metrix README, "Best effort without UD"): spaCy's TIGER (de) / ClearNLP (en) relations are mapped to UD
 # (ud_mapping); the records that read the relations name the mapping as a method group after the public label, e.g.
@@ -506,6 +505,13 @@ for _lang in _ALL:
     for _key in _MAJOR_080:
         VERSIONS[_lang][_key] = f"{int(VERSIONS[_lang][_key].split('.')[0]) + 1}.0"
     for _key in _MINOR_080[_lang]:
+        _major, _minor = VERSIONS[_lang][_key].split(".")
+        VERSIONS[_lang][_key] = f"{_major}.{int(_minor) + 1}"
+# 0.8.3: the CLEAR models are refitted on the values of 0.8.2 (CLEAR_INPUTS_CHANGED). Minor, in both languages: the values change
+# for the same input, the meaning stays (decision 2026-12-03, unlike the refit of 0.7.0 above).
+_MINOR_083 = {r.key for r in RECORDS if r.key.endswith("@CLEAR")}
+for _lang in _ALL:
+    for _key in _MINOR_083:
         _major, _minor = VERSIONS[_lang][_key].split(".")
         VERSIONS[_lang][_key] = f"{_major}.{int(_minor) + 1}"
 assert DEPENDENCY_KEYS <= RECORD_BY_KEY.keys(), sorted(DEPENDENCY_KEYS - RECORD_BY_KEY.keys())

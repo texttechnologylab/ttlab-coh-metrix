@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ttlab-coh-metrix"
-version = "0.8.2"
+version = "0.8.3"
 description = "Coh-Metrix indices of text cohesion and readability for German and English"
 readme = "README.md"
 license = "AGPL-3.0-only"

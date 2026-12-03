@@ -26,18 +26,38 @@ Python 3.14 or later.
 
 ## Quick start
 
+Download the resources that may not be shipped with the package (once, into a
+folder of your choice; see [Resources](#resources)) and an example document,
+an English text of three paragraphs, already segmented, tagged, parsed, and
+with token vectors:
+
+```
+ttlab-coh-metrix download ~/coh-metrix-data
+curl -O https://raw.githubusercontent.com/texttechnologylab/ttlab-coh-metrix/main/examples/document_en.json
+```
+
 ```python
+import json
+
 from ttlab_coh_metrix import CohMetrix, Settings
 
-cm = CohMetrix(Settings(data_dir="~/coh-metrix-data", germanet_path="~/GermaNet/GN_V180_XML"))
-records = cm.analyze(document)               # document: the input JSON as a dict
+with open("document_en.json", encoding="utf-8") as f:
+    document = json.load(f)                  # the input JSON as a dict
+
+cm = CohMetrix(Settings(data_dir="~/coh-metrix-data"))
+records = cm.analyze(document)
 for r in records:
     print(r.label_ttlab, r.value, r.error)
 ```
 
-`document` is described in [Input](#input). The resources are described in
-[Resources](#resources); without them the library runs, and the records that
-need a missing resource use a fallback or have no value.
+All 138 English records get a value. Your own documents need the same
+preprocessing (see [Input](#input) and
+[Prerequisites and preprocessing](#prerequisites-and-preprocessing)); the
+example was segmented with SoMaJo, tagged and parsed with Stanza, and has the
+vectors of spaCy's `en_core_web_lg`. German needs GermaNet in addition
+(`Settings(germanet_path=...)`, see [GermaNet](#germanet)). Without the
+resources the library runs too, and the records that need a missing resource
+use a fallback or have no value.
 
 ## Python API
 
@@ -102,6 +122,11 @@ sentences and their tokens. Offsets are character offsets into `text`.
   }]
 }
 ```
+
+This minimal document shows the format only: it has no token vectors, so the
+LSA indices, `SMCAUSlsa` and the Text Easability components have no value (see
+[Vectors](#vectors)); a single sentence leaves more indices without a value.
+The example of the [Quick start](#quick-start) is a complete document.
 
 Document fields:
 
@@ -404,25 +429,28 @@ corpus, so the models here are fitted again on other reference corpora:
 | Records | Model | Reference corpus |
 |---|---|---|
 | `PC*_REFIT_REFa` (English), `PC*_REFIT_REFv1` (German), main records | `text_easability_en_refa-en-rr-gn-cr5.json`, `text_easability_de_refv1-ud-rr-cr5.json` (Maxim Konca) | 9 registers × 1,000 passages of 250-350 words each (news report, personal narrative, encyclopedia, informational description, research and expert, how-to, opinion/review/advice, persuasion/commercial, fiction). English: FineWeb sample-10BT, wiki40b, Wikinews, Intereconomics, fiction 1900-1918 from PG-19; German: FineWeb-2 and other web sources, fiction 1900-1930 from de-Corp. PCA on standardized inputs with Varimax rotation; the English components are named by their congruence with the German model |
-| `PC*_REFIT_CLEAR` (English), `PC*_REFIT_CLEARtr` (German), variants; `None` until refitted (see below) | `text_easability_en_clear.json`, `text_easability_de_cleartr.json` | the [CommonLit Ease of Readability (CLEAR) corpus](https://github.com/scrosseye/CLEAR-Corpus) (Crossley et al., 2022), 4,724 excerpts; German: CLEAR translated into German (Kolibri-1 Q4_K_M, 4,669 excerpts without truncated translations and paragraph mismatches) |
+| `PC*_REFIT_CLEAR` (English), `PC*_REFIT_CLEARtr` (German), variants | `text_easability_en_clear.json`, `text_easability_de_cleartr.json` | the [CommonLit Ease of Readability (CLEAR) corpus](https://github.com/scrosseye/CLEAR-Corpus) (Crossley et al., 2022), 4,724 excerpts; German: CLEAR translated into German (Kolibri-1 Q4_K_M, 4,669 excerpts without truncated translations and paragraph mismatches). Fitted on the values of version 0.8.2 |
 
 On the same CLEAR texts the two model families agree for most components (z
-score correlation 0.80-0.99), except German Temporality and, in English, Verb
+score correlation 0.80-0.98), except German Temporality and, in English, Verb
 cohesion and Temporality: there the English main model names the components the
 other way round (its "Semantic overlap", PCVERB, is the CLEAR model's PCTEMP;
 its "Third-person narration", PCTEMP, is the CLEAR model's PCVERB with the
 opposite sign). In both CLEAR models, Temporality does not fit its markers
-(marker score 0.09 English, 0.11 German).
+(marker score 0.08 English, 0.11 German).
 
-The CLEAR models were fitted on values that counted SMINTEr's intentional
-particles as fixed phrases; this library counts them as purpose clauses on the
-parse (see [Index definitions and deviations](#index-definitions-and-deviations)).
-SMINTEr is one of the 49 inputs of the CLEAR models, not of the main models.
-With the old weights, the CLEAR components would shift by up to 2.2 z units on
-460 English texts (German up to 0.4 on 296 texts). So the `PC*_REFIT_CLEAR` /
-`PC*_REFIT_CLEARtr` records are `None` with the reason ("not computed: the Text
-Easability model en_clear was fitted on inputs computed differently (SMINTEr);
-..."), until the models are refitted.
+The CLEAR models were first fitted on values that counted SMINTEr's
+intentional particles as fixed phrases. Since 0.8.0 this library counts them as
+purpose clauses on the parse (see
+[Index definitions and deviations](#index-definitions-and-deviations)), so the
+`PC*_REFIT_CLEAR` / `PC*_REFIT_CLEARtr` records were `None` in 0.8.0-0.8.2.
+Version 0.8.3 ships the models refitted on the values of 0.8.2 (same texts,
+preprocessing and procedure). SMINTEr is one of the 49 inputs of the CLEAR
+models, not of the main models. The German model is practically unchanged (z
+score correlation with the earlier model 0.99 or higher per component); in
+English, where the earlier word list found few intentional particles, the
+components keep their markers but shift (correlation 0.87-0.995), most for Verb
+cohesion (0.87), which now also loads on SMINTEr.
 
 How the components are computed: the inputs are standardized with the reference
 corpus' mean and SD, the z score is the weighted sum, the percentile the share
@@ -549,8 +577,8 @@ per language and comparability.
 | `CLEARNLPmap` | method | Dependency relations mapped from ClearNLP to UD (spaCy English, best effort) |
 | `REFa` | data | Reference corpus A (English): 9 registers × 1,000 passages of 250-350 words; reference corpus of the English Text Easability model |
 | `REFv1` | data | Reference corpus v1 (German): 9 registers × 1,000 passages of 250-350 words; reference corpus of the German Text Easability model |
-| `CLEAR` | data | CLEAR corpus, reference corpus of the earlier English Text Easability model |
-| `CLEARtr` | data | CLEAR translated into German, reference corpus of the earlier German model |
+| `CLEAR` | data | CLEAR corpus, reference corpus of the English CLEAR Text Easability model (variant) |
+| `CLEARtr` | data | CLEAR translated into German, reference corpus of the German CLEAR model (variant) |
 | `SPACYxx` | data | spaCy token vectors from a model of size `xx` (`sm`, `md`, `lg`, `trf`); `SPACY` if unknown; other token vectors: their name (see [Vectors](#vectors)) |
 | `DIMLEX` | data | DiMLex, lexicon of German discourse connectives |
 | `DIMLEXeng` | data | DiMLex-Eng, lexicon of English discourse connectives |
@@ -604,7 +632,7 @@ it the verb inventories use the seed lists (`SEEDlist`), and SMTEMP drops `GN`.
 |---|---|---|---|---|---|
 | DES*, CRF*, LD*, SYN*, DR* except DRNEG, WRDNOUN ... WRDPRP3p | V3 | same as public | same as public | original | original |
 | PC* (16): models `refa-en-rr-gn-cr5` / `refv1-ud-rr-cr5` | `PCNARz` | `PCNARz_REFIT_REFa` | `PCNARz_REFIT_REFv1` | refit | refit |
-| ... variant: models fitted on CLEAR / translated CLEAR (`None` until refitted) | | `PCNARz_REFIT_CLEAR` | `PCNARz_REFIT_CLEARtr` | refit | refit |
+| ... variant: models fitted on CLEAR / translated CLEAR | | `PCNARz_REFIT_CLEAR` | `PCNARz_REFIT_CLEARtr` | refit | refit |
 | LSA* (8), SMCAUSlsa | `LSASS1` | `LSASS1_EMB_SPACYlg` | `LSASS1_EMB_SPACYlg` | emb | emb |
 | CNC* (9) | `CNCAll` | `CNCAll_DIMLEXeng_GUM` | `CNCAll_DIMLEX` | counterpart | counterpart |
 | ... fallback (without DiMLex / DiMLex-Eng) | | `CNCAll_LLMlist` | `CNCAll_LLMlist` | llmlist | llmlist |
